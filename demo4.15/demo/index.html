@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>我的个人博客</title>
+  <!-- 引入React -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <!-- 引入GSAP -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.2/dist/gsap.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "Microsoft YaHei", sans-serif;
+    }
+
+    /* 粒子背景画布：全屏、底层、不影响交互 */
+    #particleCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: -1;
+      background: #f8f9fa;
+      pointer-events: none;
+    }
+
+    /* ===================== 自定义跟随光标样式（带详细注释） ===================== */
+    /* 光标外层容器：固定定位 + 最高层级 + 不阻挡页面点击 */
+    .target-cursor-wrapper {
+      position: fixed;        /* 固定在屏幕上，不随滚动移动 */
+      top: 0;
+      left: 0;
+      width: 0;               /* 宽高为0，不占用页面空间 */
+      height: 0;
+      pointer-events: none;   /* 关键：光标不阻挡鼠标点击页面 */
+      z-index: 9999;          /* 置于所有内容最上层 */
+      mix-blend-mode: difference; /* 反差混合模式，任何背景都能看清 */
+      transform: translate(-50%, -50%); /* 中心点对齐鼠标位置 */
+    }
+
+    /* 光标中心小圆点 */
+    .target-cursor-dot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4px;
+      height: 4px;
+      background: #fff;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      will-change: transform; /* 浏览器优化动画性能 */
+    }
+
+    /* 四个角的公共样式 */
+    .target-cursor-corner {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 12px;
+      height: 12px;
+      border: 3px solid #fff;
+      will-change: transform;
+    }
+
+    /* 左上角：只显示 上边框 + 左边框 */
+    .corner-tl {
+      transform: translate(-150%, -150%);
+      border-right: none;
+      border-bottom: none;
+    }
+    /* 右上角：只显示 上边框 + 右边框 */
+    .corner-tr {
+      transform: translate(50%, -150%);
+      border-left: none;
+      border-bottom: none;
+    }
+    /* 右下角：只显示 右边框 + 下边框 */
+    .corner-br {
+      transform: translate(50%, 50%);
+      border-left: none;
+      border-top: none;
+    }
+    /* 左下角：只显示 左边框 + 下边框 */
+    .corner-bl {
+      transform: translate(-150%, 50%);
+      border-right: none;
+      border-top: none;
+    }
+    /* ======================================================================== */
+
+    body {
+      background-color: transparent;
+      color: #333;
+      line-height: 1.6;
+    }
+
+    /* 顶部导航栏样式 */
+    header {
+      background-color: #2c3e50;
+      color: white;
+      padding: 1rem 0;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .container {
+      width: 90%;
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .logo {
+      font-size: 1.5rem;
+      font-weight: bold;
+    }
+
+    /* 导航链接 */
+    .nav-links a {
+      color: white;
+      text-decoration: none;
+      margin-left: 1.5rem;
+      transition: color 0.3s;
+    }
+
+    .nav-links a:hover {
+      color: #3498db;
+    }
+
+    /* 博客主体布局：文章 + 侧边栏 */
+    .blog-main {
+      display: grid;
+      grid-template-columns: 3fr 1fr;
+      gap: 2rem;
+      margin-top: 2rem;
+    }
+
+    /* 文章卡片 */
+    .article-card {
+      background: white;
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      transition: transform 0.3s;
+    }
+
+    .article-card:hover {
+      transform: translateY(-5px);
+    }
+
+    .article-title {
+      font-size: 1.4rem;
+      margin-bottom: 0.5rem;
+      color: #2c3e50;
+    }
+
+    .article-meta {
+      color: #7f8c8d;
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+    }
+
+    .article-content {
+      color: #555;
+      margin-bottom: 1rem;
+    }
+
+    /* 阅读全文按钮 */
+    .read-more {
+      color: #3498db;
+      text-decoration: none;
+      font-weight: bold;
+    }
+
+    /* 侧边栏 */
+    .sidebar {
+      background: white;
+      border-radius: 8px;
+      padding: 1.5rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      height: fit-content;
+    }
+
+    .sidebar h3 {
+      margin-bottom: 1rem;
+      color: #2c3e50;
+      border-bottom: 2px solid #3498db;
+      padding-bottom: 0.5rem;
+    }
+
+    .profile-img {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      display: block;
+      margin: 0 auto 1rem;
+      object-fit: cover;
+      border: 3px solid #3498db;
+    }
+
+    .sidebar p {
+      text-align: center;
+      color: #555;
+    }
+
+    /* 页脚 */
+    footer {
+      background-color: #2c3e50;
+      color: white;
+      text-align: center;
+      padding: 1.5rem 0;
+      margin-top: 3rem;
+    }
+
+    /* 移动端响应式 */
+    @media (max-width: 768px) {
+      .blog-main {
+        grid-template-columns: 1fr;
+      }
+      .nav-links a {
+        margin-left: 0.8rem;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- React 挂载点 -->
+  <div id="root"></div>
+
+  <!-- 粒子动画画布 -->
+  <canvas id="particleCanvas"></canvas>
+
+  <!-- 导航栏 -->
+  <header>
+    <div class="container">
+      <nav>
+        <div class="logo">我的博客</div>
+        <div class="nav-links">
+          <a href="#home">首页</a>
+          <a href="#articles">文章</a>
+          <a href="#about">关于</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <!-- 博客主体内容 -->
+  <div class="container">
+    <div class="blog-main">
+      <div class="articles" id="articles">
+        <!-- 所有可点击卡片 -->
+        <div class="article-card">
+          <h2 class="article-title">前端学习路线分享</h2>
+          <div class="article-meta">发布于 2025-10-01 | 分类：前端</div>
+          <div class="article-content">
+            从零开始学习前端，需要掌握HTML、CSS、JavaScript三大基础，再学习框架和工程化，这是一条循序渐进的成长之路...
+          </div>
+          <a href="#" class="read-more">阅读全文 →</a>
+        </div>
+
+        <div class="article-card">
+          <h2 class="article-title">CSS 居中技巧总结</h2>
+          <div class="article-meta">发布于 2025-10-25 | 分类：CSS</div>
+          <div class="article-content">
+            水平居中、垂直居中、水平垂直居中，CSS 居中的N种实现方式，一次性整理清楚，工作中直接套用...
+          </div>
+          <a href="#" class="read-more">阅读全文 →</a>
+        </div>
+
+        <div class="article-card">
+          <h2 class="article-title">JavaScript 闭包详解</h2>
+          <div class="article-meta">发布于 2025-10-20 | 分类：JS</div>
+          <div class="article-content">
+            闭包是前端高频面试点，也是核心知识点。本文用最简单的例子带你理解闭包的原理、用途和注意事项...
+          </div>
+          <a href="#" class="read-more">阅读全文 →</a>
+        </div>
+      </div>
+
+      <!-- 侧边栏 -->
+      <div class="sidebar" id="about">
+        <h3>关于我</h3>
+        <img src="img/oldbig.jpeg" alt="头像" class="profile-img">
+        <p>热爱前端的程序员<br>喜欢写作、分享技术<br>持续学习，不断进步</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 页脚 -->
+  <footer>
+    <div class="container">
+      <p>© 2025 我的个人博客 | 所有文章均为原创</p>
+    </div>
+  </footer>
+
+  <script>
+    // ==================== Trae 风格粒子鼠标跟随动画（带注释） ====================
+    const canvas = document.getElementById('particleCanvas');
+    const ctx = canvas.getContext('2d');
+    let w, h;
+    let particles = [];
+    const mouse = { x: -1000, y: -1000, radius: 150 }; // 鼠标感应范围
+
+    // 窗口大小变化时重置画布
+    function resize() {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // 粒子类：每个粒子的属性和行为
+    class Particle {
+      constructor() {
+        this.x = Math.random() * w;          // 随机X位置
+        this.y = Math.random() * h;          // 随机Y位置
+        this.size = Math.random() * 2 + 1;   // 随机大小
+        this.speedX = (Math.random() - 0.5) * 0.5; // X轴速度
+        this.speedY = (Math.random() - 0.5) * 0.5; // Y轴速度
+      }
+      // 更新粒子位置 + 鼠标吸引效果
+      update() {
+        this.x += this.speedX;
+        this.y += this.speedY;
+
+        // 碰到边界反弹
+        if (this.x < 0 || this.x > w) this.speedX *= -1;
+        if (this.y < 0 || this.y > h) this.speedY *= -1;
+
+        // 鼠标靠近时产生排斥/吸引效果
+        const dx = this.x - mouse.x;
+        const dy = this.y - mouse.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < mouse.radius) {
+          const force = (mouse.radius - dist) / mouse.radius;
+          this.x -= dx * force * 0.15;
+          this.y -= dy * force * 0.15;
+        }
+      }
+      // 绘制粒子
+      draw() {
+        ctx.fillStyle = '#3498db';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 创建一批粒子
+    function createParticles() {
+      const num = Math.floor((w * h) / 15000);
+      particles = [];
+      for (let i = 0; i < num; i++) particles.push(new Particle());
+    }
+
+    // 粒子之间连线
+    function connect() {
+      for (let a = 0; a < particles.length; a++) {
+        for (let b = a; b < particles.length; b++) {
+          const dx = particles[a].x - particles[b].x;
+          const dy = particles[a].y - particles[b].y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 120) {
+            const opacity = 1 - dist / 120;
+            ctx.strokeStyle = `rgba(52, 152, 219, ${opacity * 0.3})`;
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(particles[a].x, particles[a].y);
+            ctx.lineTo(particles[b].x, particles[b].y);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    // 动画循环
+    function animate() {
+      ctx.clearRect(0, 0, w, h);
+      particles.forEach(p => { p.update(); p.draw(); });
+      connect();
+      requestAnimationFrame(animate);
+    }
+
+    // 监听鼠标位置
+    window.addEventListener('mousemove', e => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    });
+
+    // 启动粒子动画
+    createParticles();
+    animate();
+  </script>
+
+  <script type="text/babel">
+    // ==================== 自定义跟随光标 React 组件（带完整注释） ====================
+    const { useEffect, useRef, useCallback, useMemo } = React;
+
+    // 光标组件配置
+    const TargetCursor = ({
+      targetSelector = 'a, button, .article-card, .read-more', // ✅ 所有可点击元素
+      spinDuration = 2,
+      hideDefaultCursor = false, // ✅ 不隐藏系统鼠标
+      hoverDuration = 0.2,
+      parallaxOn = true
+    }) => {
+      const cursorRef = useRef(null);     // 光标容器DOM引用
+      const cornersRef = useRef(null);    // 四个角DOM引用
+      const spinTl = useRef(null);        // 旋转动画引用
+      const dotRef = useRef(null);        // 中心小圆点引用
+
+      const isActiveRef = useRef(false);                  // 是否激活包裹状态
+      const targetCornerPositionsRef = useRef(null);      // 目标元素四角坐标
+      const tickerFnRef = useRef(null);                  // 逐帧更新函数
+      const activeStrengthRef = useRef(0);               // 动画过渡强度 0~1
+
+      // 判断是否为移动端：移动端不显示光标
+      const isMobile = useMemo(() => {
+        if (typeof window === 'undefined') return false;
+        const hasTouchScreen = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        const isSmallScreen = window.innerWidth <= 768;
+        const userAgent = navigator.userAgent || navigator.vendor || window.opera;
+        const mobileRegex = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i;
+        const isMobileUserAgent = mobileRegex.test(userAgent.toLowerCase());
+        return (hasTouchScreen && isSmallScreen) || isMobileUserAgent;
+      }, []);
+
+      // 光标样式常量配置
+      const constants = useMemo(
+        () => ({
+          borderWidth: 3,
+          cornerSize: 12
+        }),
+        []
+      );
+
+      // 移动光标到鼠标位置（平滑动画）
+      const moveCursor = useCallback((x, y) => {
+        if (!cursorRef.current) return;
+        gsap.to(cursorRef.current, {
+          x,
+          y,
+          duration: 0.1,
+          ease: 'power3.out'
+        });
+      }, []);
+
+      // 核心逻辑：鼠标监听、动画、吸附效果
+      useEffect(() => {
+        if (isMobile || !cursorRef.current) return;
+
+        // 保存原始鼠标样式（因为设置了不隐藏，这里几乎不用）
+        const originalCursor = document.body.style.cursor;
+        if (hideDefaultCursor) {
+          document.body.style.cursor = 'none';
+        }
+
+        const cursor = cursorRef.current;
+        cornersRef.current = cursor.querySelectorAll('.target-cursor-corner');
+
+        let activeTarget = null;             // 当前被吸附的元素
+        let currentLeaveHandler = null;      // 鼠标离开事件
+        let resumeTimeout = null;            // 恢复旋转动画的定时器
+
+        // 清理目标元素的事件监听
+        const cleanupTarget = target => {
+          if (currentLeaveHandler) {
+            target.removeEventListener('mouseleave', currentLeaveHandler);
+          }
+          currentLeaveHandler = null;
+        };
+
+        // 初始化光标位置在屏幕中心
+        gsap.set(cursor, {
+          xPercent: -50,
+          yPercent: -50,
+          x: window.innerWidth / 2,
+          y: window.innerHeight / 2
+        });
+
+        // 创建无限旋转动画
+        const createSpinTimeline = () => {
+          if (spinTl.current) {
+            spinTl.current.kill();
+          }
+          spinTl.current = gsap
+            .timeline({ repeat: -1 })
+            .to(cursor, { rotation: '+=360', duration: spinDuration, ease: 'none' });
+        };
+        createSpinTimeline();
+
+        // 逐帧更新：控制四角吸附动画
+        const tickerFn = () => {
+          if (!targetCornerPositionsRef.current || !cursorRef.current || !cornersRef.current) return;
+          const strength = activeStrengthRef.current;
+          if (strength === 0) return;
+
+          const cursorX = gsap.getProperty(cursorRef.current, 'x');
+          const cursorY = gsap.getProperty(cursorRef.current, 'y');
+          const corners = Array.from(cornersRef.current);
+
+          corners.forEach((corner, i) => {
+            const currentX = gsap.getProperty(corner, 'x');
+            const currentY = gsap.getProperty(corner, 'y');
+            const targetX = targetCornerPositionsRef.current[i].x - cursorX;
+            const targetY = targetCornerPositionsRef.current[i].y - cursorY;
+            const finalX = currentX + (targetX - currentX) * strength;
+            const finalY = currentY + (targetY - currentY) * strength;
+            const duration = strength >= 0.99 ? (parallaxOn ? 0.2 : 0) : 0.05;
+
+            gsap.to(corner, {
+              x: finalX,
+              y: finalY,
+              duration,
+              ease: duration === 0 ? 'none' : 'power1.out',
+              overwrite: 'auto'
+            });
+          });
+        };
+        tickerFnRef.current = tickerFn;
+
+        // 鼠标移动 → 更新光标位置
+        const moveHandler = e => moveCursor(e.clientX, e.clientY);
+        window.addEventListener('mousemove', moveHandler);
+
+        // 滚动时检查是否还在目标元素上
+        const scrollHandler = () => {
+          if (!activeTarget || !cursorRef.current) return;
+          const mouseX = gsap.getProperty(cursorRef.current, 'x');
+          const mouseY = gsap.getProperty(cursorRef.current, 'y');
+          const elementUnderMouse = document.elementFromPoint(mouseX, mouseY);
+          const isStillOverTarget =
+            elementUnderMouse &&
+            (elementUnderMouse === activeTarget || elementUnderMouse.closest(targetSelector) === activeTarget);
+          if (!isStillOverTarget) {
+            currentLeaveHandler?.();
+          }
+        };
+        window.addEventListener('scroll', scrollHandler, { passive: true });
+
+        // 鼠标按下：光标缩小效果
+        const mouseDownHandler = () => {
+          if (!dotRef.current) return;
+          gsap.to(dotRef.current, { scale: 0.7, duration: 0.3 });
+          gsap.to(cursorRef.current, { scale: 0.9, duration: 0.2 });
+        };
+        // 鼠标松开：恢复大小
+        const mouseUpHandler = () => {
+          if (!dotRef.current) return;
+          gsap.to(dotRef.current, { scale: 1, duration: 0.3 });
+          gsap.to(cursorRef.current, { scale: 1, duration: 0.2 });
+        };
+        window.addEventListener('mousedown', mouseDownHandler);
+        window.addEventListener('mouseup', mouseUpHandler);
+
+        // 鼠标进入可点击元素 → 触发包裹动画
+        const enterHandler = e => {
+          const directTarget = e.target;
+          const allTargets = [];
+          let current = directTarget;
+          // 向上查找所有符合条件的可点击元素
+          while (current && current !== document.body) {
+            if (current.matches(targetSelector)) {
+              allTargets.push(current);
+            }
+            current = current.parentElement;
+          }
+          const target = allTargets[0] || null;
+          if (!target || !cursorRef.current || !cornersRef.current) return;
+          if (activeTarget === target) return;
+          if (activeTarget) cleanupTarget(activeTarget);
+          if (resumeTimeout) clearTimeout(resumeTimeout);
+
+          // 设置当前激活目标
+          activeTarget = target;
+          const corners = Array.from(cornersRef.current);
+          corners.forEach(corner => gsap.killTweensOf(corner));
+
+          // 暂停旋转，重置角度
+          gsap.killTweensOf(cursorRef.current, 'rotation');
+          spinTl.current?.pause();
+          gsap.set(cursorRef.current, { rotation: 0 });
+
+          // 获取目标元素位置和大小
+          const rect = target.getBoundingClientRect();
+          const { borderWidth, cornerSize } = constants;
+          const cursorX = gsap.getProperty(cursorRef.current, 'x');
+          const cursorY = gsap.getProperty(cursorRef.current, 'y');
+
+          // 计算目标元素四个角的坐标
+          targetCornerPositionsRef.current = [
+            { x: rect.left - borderWidth, y: rect.top - borderWidth },
+            { x: rect.right + borderWidth - cornerSize, y: rect.top - borderWidth },
+            { x: rect.right + borderWidth - cornerSize, y: rect.bottom + borderWidth - cornerSize },
+            { x: rect.left - borderWidth, y: rect.bottom + borderWidth - cornerSize }
+          ];
+
+          // 开启逐帧动画
+          isActiveRef.current = true;
+          gsap.ticker.add(tickerFnRef.current);
+
+          // 平滑激活
+          gsap.to(activeStrengthRef, {
+            current: 1,
+            duration: hoverDuration,
+            ease: 'power2.out'
+          });
+
+          // 四个角移动到目标元素四角
+          corners.forEach((corner, i) => {
+            gsap.to(corner, {
+              x: targetCornerPositionsRef.current[i].x - cursorX,
+              y: targetCornerPositionsRef.current[i].y - cursorY,
+              duration: 0.2,
+              ease: 'power2.out'
+            });
+          });
+
+          // 鼠标离开 → 恢复默认光标样式
+          const leaveHandler = () => {
+            gsap.ticker.remove(tickerFnRef.current);
+            isActiveRef.current = false;
+            targetCornerPositionsRef.current = null;
+            gsap.set(activeStrengthRef, { current: 0, overwrite: true });
+            activeTarget = null;
+
+            // 四个角恢复默认位置
+            if (cornersRef.current) {
+              const corners = Array.from(cornersRef.current);
+              gsap.killTweensOf(corners);
+              const { cornerSize } = constants;
+              const positions = [
+                { x: -cornerSize * 1.5, y: -cornerSize * 1.5 },
+                { x: cornerSize * 0.5, y: -cornerSize * 1.5 },
+                { x: cornerSize * 0.5, y: cornerSize * 0.5 },
+                { x: -cornerSize * 1.5, y: cornerSize * 0.5 }
+              ];
+              const tl = gsap.timeline();
+              corners.forEach((corner, index) => {
+                tl.to(corner, {
+                  x: positions[index].x,
+                  y: positions[index].y,
+                  duration: 0.3,
+                  ease: 'power3.out'
+                }, 0);
+              });
+            }
+
+            // 延迟恢复旋转动画
+            resumeTimeout = setTimeout(() => {
+              if (!activeTarget && cursorRef.current && spinTl.current) {
+                const currentRotation = gsap.getProperty(cursorRef.current, 'rotation');
+                const normalizedRotation = currentRotation % 360;
+                spinTl.current.kill();
+                spinTl.current = gsap
+                  .timeline({ repeat: -1 })
+                  .to(cursorRef.current, { rotation: '+=360', duration: spinDuration, ease: 'none' });
+                gsap.to(cursorRef.current, {
+                  rotation: normalizedRotation + 360,
+                  duration: spinDuration * (1 - normalizedRotation / 360),
+                  ease: 'none',
+                  onComplete: () => spinTl.current?.restart()
+                });
+              }
+              resumeTimeout = null;
+            }, 50);
+
+            cleanupTarget(target);
+          };
+
+          currentLeaveHandler = leaveHandler;
+          target.addEventListener('mouseleave', leaveHandler);
+        };
+
+        // 监听鼠标悬浮
+        window.addEventListener('mouseover', enterHandler, { passive: true });
+
+        // 组件销毁时清理所有事件和动画
+        return () => {
+          if (tickerFnRef.current) gsap.ticker.remove(tickerFnRef.current);
+          window.removeEventListener('mousemove', moveHandler);
+          window.removeEventListener('mouseover', enterHandler);
+          window.removeEventListener('scroll', scrollHandler);
+          window.removeEventListener('mousedown', mouseDownHandler);
+          window.removeEventListener('mouseup', mouseUpHandler);
+          if (activeTarget) cleanupTarget(activeTarget);
+          spinTl.current?.kill();
+          document.body.style.cursor = originalCursor;
+          isActiveRef.current = false;
+          targetCornerPositionsRef.current = null;
+          activeStrengthRef.current = 0;
+        };
+      }, [targetSelector, spinDuration, moveCursor, constants, hideDefaultCursor, isMobile, hoverDuration, parallaxOn]);
+
+      // 旋转速度变化时更新动画
+      useEffect(() => {
+        if (isMobile || !cursorRef.current || !spinTl.current) return;
+        if (spinTl.current.isActive()) {
+          spinTl.current.kill();
+          spinTl.current = gsap
+            .timeline({ repeat: -1 })
+            .to(cursorRef.current, { rotation: '+=360', duration: spinDuration, ease: 'none' });
+        }
+      }, [spinDuration, isMobile]);
+
+      // 移动端不渲染
+      if (isMobile) return null;
+
+      // 光标DOM结构
+      return (
+        <div ref={cursorRef} className="target-cursor-wrapper">
+          <div ref={dotRef} className="target-cursor-dot" />
+          <div className="target-cursor-corner corner-tl" />
+          <div className="target-cursor-corner corner-tr" />
+          <div className="target-cursor-corner corner-br" />
+          <div className="target-cursor-corner corner-bl" />
+        </div>
+      );
+    };
+
+    // 渲染APP
+    const App = () => {
+      return <TargetCursor />;
+    };
+
+    // 挂载到页面
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+
+  <!-- Babel 解析 JSX 语法 -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</body>
+</html>
